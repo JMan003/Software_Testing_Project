@@ -31,7 +31,7 @@ Evidence for every bug (screenshot, video, trace) is saved in `e2e/test-results/
 | BUG-18 | Failed comment clears the text and shows no error | Major | TC60 | Network failure |
 | BUG-19 | Failed settings save shows no error | Minor | TC61 | Network failure |
 
-By severity: **Critical 2 · Major 11 · Minor 6**
+By severity: **Critical 2 · Major 10 · Minor 7**
 
 ---
 
