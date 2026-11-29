@@ -46,7 +46,7 @@ All 22 failures come from application bugs (19 distinct bugs, see `BUGS.md`). No
 
 ## Cross-browser differences
 - The same 22 tests fail in all three browsers, so every bug is browser-independent (they are server-side or React logic bugs).
-- **TC53 / TC54 (BUG-14)** behave worse in Firefox and WebKit: after a dropped login/sign-up request the whole page goes blank (the navbar disappears). In Chromium the page stays up but shows no error.
+- **TC53 / TC54 (BUG-14)** behave worse in Firefox and WebKit: after a dropped login/sign-up request the page goes blank (the test can no longer find the navbar). In Chromium the navbar is still there, but no error is shown.
 
 ## Observations
 - The main workflows (register, log in, write/edit/delete articles, comment, favorite, follow) all work.

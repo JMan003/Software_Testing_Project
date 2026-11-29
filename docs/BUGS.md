@@ -17,10 +17,10 @@ Evidence for every bug (screenshot, video, trace) is saved in `e2e/test-results/
 | BUG-04 | Email can be changed to another user's email | Critical | TC38 | Bypass-API |
 | BUG-05 | Duplicate usernames are accepted | Major | TC29 | Bypass-API |
 | BUG-06 | No minimum password length at sign-up | Major | TC30 | Bypass-API |
-| BUG-07 | Request without the `user` wrapper crashes the server (500) | Minor | TC31 | Bypass-API |
+| BUG-07 | Request without the `user` wrapper returns 500 instead of 422 | Minor | TC31 | Bypass-API |
 | BUG-08 | Whitespace-only comments are accepted | Minor | TC33 | Bypass-API |
-| BUG-09 | Creating an article without `tagList` crashes the server (500) | Major | TC34 | Bypass-API |
-| BUG-10 | Title longer than 255 characters crashes the server (500) | Minor | TC35 | Bypass-API |
+| BUG-09 | Creating an article without `tagList` returns 500 | Major | TC34 | Bypass-API |
+| BUG-10 | Title longer than 255 characters returns 500 instead of 422 | Minor | TC35 | Bypass-API |
 | BUG-11 | Renaming an article can create duplicate slugs | Major | TC36 | Bypass-API |
 | BUG-12 | Tags of 2 characters or fewer are silently dropped | Minor | TC17 | E2E (edge) |
 | BUG-13 | Wrong page count when articles have several tags | Minor | TC16 | E2E (edge) |
@@ -91,7 +91,7 @@ By severity: **Critical 2 · Major 10 · Minor 7**
 - **Actual result:** 201. The user can never log in through the UI, because the login form blocks passwords shorter than 5 characters.
 - **Evidence:** `test-results/chromium/bypass-Bypass-testing-sign-682c9-racter-password-is-rejected-chromium/`
 
-## BUG-07: Request without the `user` wrapper crashes the server
+## BUG-07: Request without the `user` wrapper returns 500 instead of 422
 - **Test case:** TC31 · **Severity:** Minor
 - **Steps to reproduce:** `POST /api/users` with body `{ username, email, password }` (no `user` key).
 - **Expected result:** 422 validation error.
@@ -106,25 +106,26 @@ By severity: **Critical 2 · Major 10 · Minor 7**
 - **Probable cause:** `backend/controllers/comments.js` checks `!body` without trimming.
 - **Evidence:** `test-results/chromium/bypass-Bypass-testing-arti-bb110-ce-only-comment-is-rejected-chromium/`
 
-## BUG-09: Creating an article without `tagList` crashes the server
+## BUG-09: Creating an article without `tagList` returns 500
 - **Test case:** TC34 · **Severity:** Major
 - **Steps to reproduce:** `POST /api/articles` with title, description and body but no `tagList`.
 - **Expected result:** 201. `tagList` is optional in the RealWorld API spec.
 - **Actual result:** 500. `for (const tag of tagList)` throws on `undefined`.
 - **Evidence:** `test-results/chromium/bypass-Bypass-testing-arti-fe21c-ist-optional-field-succeeds-chromium/`
 
-## BUG-10: Title longer than 255 characters crashes the server
+## BUG-10: Title longer than 255 characters returns 500 instead of 422
 - **Test case:** TC35 · **Severity:** Minor
 - **Steps to reproduce:** `POST /api/articles` with a 300-character title.
 - **Expected result:** 422 with a clear message.
-- **Actual result:** 500. PostgreSQL rejects the value for the `VARCHAR(255)` column and the error isn't handled.
+- **Actual result:** 500 Internal Server Error.
+- **Probable cause:** `title` is a Sequelize `STRING` (`VARCHAR(255)` by default), so the database rejects the value and the error is not converted to a validation error.
 - **Evidence:** `test-results/chromium/bypass-Bypass-testing-arti-a1ceb-on-error-not-a-server-crash-chromium/`
 
 ## BUG-11: Renaming an article can create duplicate slugs
 - **Test case:** TC36 · **Severity:** Major
 - **Steps to reproduce:** Create articles A and B, then `PUT /api/articles/<B>` with A's title.
 - **Expected result:** 422 "Title already exists" (as on create).
-- **Actual result:** 200. Both articles now have the same slug, so /#/article/<slug> can only ever open one of them.
+- **Actual result:** 200. From the code, the renamed article gets the same slug as the first one, so /#/article/<slug> can only open one of them.
 - **Probable cause:** `updateArticle` regenerates the slug without the uniqueness check that `createArticle` has.
 - **Evidence:** `test-results/chromium/bypass-Bypass-testing-arti-0cfa1-article-s-title-is-rejected-chromium/`
 
@@ -133,14 +134,14 @@ By severity: **Critical 2 · Major 10 · Minor 7**
 - **Steps to reproduce:** Publish an article with tags `ai ml testing`.
 - **Expected result:** All three tags are saved, or the user is told why some were not.
 - **Actual result:** Only `testing` is saved; `ai` and `ml` disappear without a message.
-- **Probable cause:** `createArticle` creates new tags only when `tag.length > 2`.
+- **Probable cause:** `createArticle` creates a *new* tag only when `tag.length > 2` (a short tag that already exists in the `Tags` table would still be linked).
 - **Evidence:** `test-results/chromium/articles-Articles-CRUD-TC1-3f919--saved-including-short-ones-chromium/`
 
 ## BUG-13: Wrong page count when articles have several tags
 - **Test case:** TC16 · **Severity:** Minor
 - **Steps to reproduce:** Create 3 articles with 3 tags each, then open the author's profile.
 - **Expected result:** 3 articles on 1 page.
-- **Actual result:** 3 page links. Pages 2 and 3 are empty.
+- **Actual result:** 3 page links are shown for 3 articles.
 - **Probable cause:** `allArticles` uses `findAndCountAll` with an `include` on tags but without `distinct: true`, so each article is counted once per tag (9 instead of 3).
 - **Evidence:** `test-results/chromium/articles-Articles-CRUD-TC1-2cf35--articles-have-several-tags-chromium/`
 
@@ -148,7 +149,7 @@ By severity: **Critical 2 · Major 10 · Minor 7**
 - **Test cases:** TC53, TC54 · **Severity:** Major
 - **Steps to reproduce:** Simulate a dropped connection (`route.abort`) on `POST /api/users/login` or `POST /api/users`, then submit the form.
 - **Expected result:** An error message such as "Network error, please try again".
-- **Actual result:** No error is shown. In **Firefox and WebKit the whole page goes blank** (the React app crashes and even the navbar disappears). In Chromium the page stays up but shows nothing.
+- **Actual result:** No error is shown. In **Firefox and WebKit the page goes blank** (the test can no longer find even the navbar). In Chromium the navbar is still there, but nothing is shown.
 - **Probable cause:** `frontend/src/helpers/errorHandler.js` returns silently when `error.response` is missing (network errors), so the error is swallowed.
 - **Evidence:** `test-results/chromium/network-Network-failures-a-9fccf-n-error-app-does-not-crash--chromium/`, `test-results/chromium/network-Network-failures-a-bce1c-n-error-app-does-not-crash--chromium/`
 
@@ -172,7 +173,7 @@ By severity: **Critical 2 · Major 10 · Minor 7**
 - **Test case:** TC59 · **Severity:** Minor
 - **Steps to reproduce:** Delay `POST /api/articles` by 2 s and click Publish twice.
 - **Expected result:** One request; the button is disabled while saving.
-- **Actual result:** Two requests are sent. The second is rejected only because the title already exists.
+- **Actual result:** Two `POST /api/articles` requests are sent. (From the code, the second one can only be stopped by the duplicate-title check on the server.)
 - **Probable cause:** `ArticleEditorForm` has no "submitting" state.
 - **Evidence:** `test-results/chromium/network-Network-failures-a-acd0b-lish-sends-only-one-request-chromium/`
 
@@ -180,7 +181,7 @@ By severity: **Critical 2 · Major 10 · Minor 7**
 - **Test case:** TC60 · **Severity:** Major
 - **Steps to reproduce:** Make `POST /api/articles/:slug/comments` return 500, type a comment, click Post Comment.
 - **Expected result:** The text is kept and an error is shown.
-- **Actual result:** The comment box is emptied and nothing is shown, so the comment is lost.
+- **Actual result:** The comment box is emptied, so the comment is lost. No error message appears (errors only go to `console.error` in the code).
 - **Probable cause:** `CommentEditor.jsx`: `.then(setForm({ body: "" }))` calls `setForm` immediately instead of after success, and errors only go to `console.error`.
 - **Evidence:** `test-results/chromium/network-Network-failures-c-9d80e-the-text-and-shows-an-error-chromium/`
 
